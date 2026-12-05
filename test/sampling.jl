@@ -29,6 +29,77 @@ function test_rng_use(func, non_rng_args...)
     @test x == y
 end
 
+# Regression coverage for issue #998.
+mutable struct OrderedSamplingRNG{R<:AbstractRNG} <: AbstractRNG
+    rng::R
+    draws::Int
+end
+
+function Random.rand(rng::OrderedSamplingRNG)
+    rng.draws += 1
+    return rand(rng.rng)
+end
+
+function Random.randexp(rng::OrderedSamplingRNG)
+    rng.draws += 1
+    return randexp(rng.rng)
+end
+
+@testset "sparse ordered sampling random draws" begin
+    # Algorithm C takes k*(k+1)/2 draws here. Bound the work rather
+    # than wall-clock time, so a regression is deterministic.
+    k = 128
+    for seed in (1, 17, 42)
+        rng = OrderedSamplingRNG(Xoshiro(seed), 0)
+        x = zeros(Int, k)
+        @test sample!(rng, 1:1_000_000, x; replace=false, ordered=true) === x
+        @test issorted(x) && allunique(x)
+        @test all(in(1:1_000_000), x)
+        @test rng.draws <= 20*k
+    end
+end
+
+@testset "ordered sampling boundaries" begin
+    for (N, k) in ((0, 0), (100, 0), (100, 1), (100, 2),
+                   (1_000_000, 31), (2047, 32), (2048, 32), (2049, 32),
+                   (100_000_000, 128), (100, 99), (100, 100))
+        rng = Xoshiro(19)
+        population = 1:N
+        x = zeros(Int, k)
+        @test sample!(rng, population, x; replace=false, ordered=true) === x
+        @test issorted(x) && allunique(x)
+        @test all(in(population), x)
+        @test sample(Xoshiro(19), population, k; replace=false, ordered=true) == x
+        if k == 0
+            @test rng == Xoshiro(19)
+        end
+    end
+
+    # Ordered means input order, including for strided populations and
+    # destinations; it does not mean sorting the sampled values.
+    population = @view collect(10_000:-1:1)[2:2:end]
+    storage = fill(-1, 64)
+    x = @view storage[2:2:end]
+    @test sample!(Xoshiro(21), population, x; replace=false, ordered=true) === x
+    @test issorted(x; rev=true) && allunique(x)
+    @test all(in(population), x)
+    @test storage[1:2:end] == fill(-1, 32)
+end
+
+@testset "sparse ordered sampling distribution" begin
+    rng = Xoshiro(991)
+    x = zeros(Int, 32)
+    bins = zeros(Int, 16)
+    for _ in 1:20000
+        sample!(rng, 1:2048, x; replace=false, ordered=true)
+        for value in x
+            bins[(value-1) ÷ 128 + 1] += 1
+        end
+    end
+    # Equal-sized parts of the population have equal inclusion probability.
+    @test all(abs.(bins ./ sum(bins) .- 1/16) .< 0.002)
+end
+
 #### sample with replacement
 
 function check_sample_wrep(a::AbstractArray, vrgn, ptol::Real; ordered::Bool=false, rev::Bool=false)

@@ -511,7 +511,10 @@ function sample!(rng::AbstractRNG, a::AbstractArray, x::AbstractArray;
         k <= n || error("Cannot draw more samples without replacement.")
 
         if ordered
-            if n > 10 * k * k
+            # Keep A/C's faster paths for small or dense samples.
+            if k >= 32 && k <= n ÷ 64
+                seqsample_d!(rng, a, x)
+            elseif k < 32 && n > 10 * k * k
                 seqsample_c!(rng, a, x)
             else
                 seqsample_a!(rng, a, x)
