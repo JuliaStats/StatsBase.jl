@@ -341,6 +341,28 @@ end
     end
 end
 
+struct FixedDrawRNG <: AbstractRNG
+    u::Float64
+end
+Random.rand(rng::FixedDrawRNG) = rng.u
+
+@testset "direct weighted sampling at cumulative boundaries" begin
+    for scale in (1.0, nextfloat(0.0))
+        w = weights(scale .* [0, 1, 0, 1, 0])
+        @test sample(FixedDrawRNG(0.0), w) == 2
+        @test sample(FixedDrawRNG(prevfloat(0.5)), w) == 2
+        @test sample(FixedDrawRNG(0.5), w) == 4
+        @test sample(FixedDrawRNG(prevfloat(1.0)), w) == 4
+
+        # The product rounds up to the first cumulative weight.
+        w = weights(scale .* [5, 1])
+        @test sample(FixedDrawRNG(prevfloat(5/6)), w) == 1
+    end
+    for T in (Int, Float32)
+        @test sample(FixedDrawRNG(0.0), weights(T[0, 0, 1])) == 3
+    end
+end
+
 @testset "issue #982" begin
     # Issue #982 was triggered in conjunction with SIMD support under certain circumstances, 
     # in particular with the following weights when sum(w) == 0.662413f0.

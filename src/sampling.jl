@@ -581,6 +581,14 @@ sample(a::AbstractArray, dims::Dims; replace::Bool=true, ordered::Bool=false) =
 #
 ################################################################
 
+# At a cumulative boundary, advance if the exact draw is on or above it.
+# Scale small products by a power of two so the FMA residual cannot underflow.
+function _advance_on_tie(u::Float64, total::Union{Float16,Float32,Float64}, t::Float64)
+    scale = total < 1 ? 0x1p128 : 1.0
+    return fma(u, total * scale, -t * scale) >= 0
+end
+_advance_on_tie(u, total, t) = iszero(t)
+
 """
     sample([rng], wv::AbstractWeights)
 
@@ -595,7 +603,8 @@ function sample(rng::AbstractRNG, wv::AbstractWeights)
         throw(ArgumentError("non 1-based arrays are not supported"))
     wsum = sum(wv)
     isfinite(wsum) || throw(ArgumentError("only finite weights are supported"))
-    t = rand(rng) * wsum
+    u = rand(rng)
+    t = u * wsum
     n = length(wv)
     i = 1
     cw = wv[1]
@@ -603,7 +612,12 @@ function sample(rng::AbstractRNG, wv::AbstractWeights)
         i += 1
         cw += wv[i]
     end
-    if cw < t
+    if cw == t && _advance_on_tie(u, wsum, t)
+        # rand draws from [0, 1), so skip empty intervals at the boundary.
+        for j in (i + 1):n
+            !iszero(wv[j]) && return j
+        end
+    elseif cw < t
         # may happen with floating point weights due to numerical inaccuracies
         while iszero(wv[i])
             i -= 1
