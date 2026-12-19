@@ -21,7 +21,17 @@ geomean(a) = exp(mean(log, a))
 
 Return the harmonic mean of a collection.
 """
-harmmean(a) = inv(mean(inv, a))
+function harmmean(a)
+    m = mean(inv, a)
+    if a isa AbstractArray && eltype(a) in (Float16, Float32, Float64) && isinf(m)
+        # A reciprocal or their sum may overflow. Scale by a power of two so
+        # even the smallest subnormal has a finite scaled reciprocal.
+        T = eltype(a)
+        scale = promote_type(T, Float32)(floatmin(T))
+        return T(scale / mean(x -> scale / x, a))
+    end
+    return inv(m)
+end
 
 # Generalized mean
 """
