@@ -19,6 +19,13 @@ using Statistics
 @test harmmean(1:3)       ≈ 3 / (1 + 1/2 + 1/3)
 @test harmmean([1, 2, 4]) ≈ 12 / 7
 
+@test harmmean([1e-308, 1e-308]) == 1e-308
+for T in (Float16, Float32, Float64)
+    x = nextfloat(zero(T))
+    @test harmmean([x, one(T)]) === 2x
+    @test harmmean([zero(T), one(T)]) === zero(T)
+end
+
 ## genmean
 @test genmean([1,1,2,3], 1)         ≈ 7/4
 @test genmean([1,4,2], -1)          ≈ 12/7
