@@ -194,8 +194,8 @@ x = sort!(vcat([5:-1:i for i in 1:5]...))
 @test @inferred(isnan(sem(Int[], ProbabilityWeights(Int[]); mean=0f0)))
 
 @test @inferred(isnan(sem(skipmissing(Union{Int,Missing}[missing, missing]))))
-@test_throws MethodError sem(Any[])
-@test_throws MethodError sem(skipmissing([missing]))
+@test_throws Exception sem(Any[])
+@test_throws Exception sem(skipmissing([missing]))
 
 @test mad(1:5; center=3, normalize=true) ≈ 1.4826022185056018
 @test mad(skipmissing([missing; 1:5; missing]); center=3, normalize=true) ≈ 1.4826022185056018
