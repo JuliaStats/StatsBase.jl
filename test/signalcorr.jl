@@ -144,3 +144,18 @@ rpacfy = [-0.221173011668873,
           -0.175020669835420]
 
 @test pacf(x[:,1], 1:4, method=:yulewalker) ≈ rpacfy
+
+# Invalid lags are rejected with a clear error instead of a BoundsError
+# from the dot-product helpers, and empty lags give an empty result.
+@test_throws ErrorException autocov([1.0, 2, 3, 4], [-1])
+@test_throws ErrorException autocor([1.0, 2, 3, 4], [-1])
+@test_throws ErrorException autocov([1.0 2; 3 4; 5 6; 7 8], [-1])
+@test_throws ErrorException autocor([1.0 2; 3 4; 5 6; 7 8], [-1])
+@test_throws ErrorException crosscov([1.0, 2, 3, 4], [4.0, 3, 2, 1], [-4])
+@test_throws ErrorException crosscor([1.0, 2, 3, 4], [4.0, 3, 2, 1], [-4])
+@test_throws ErrorException crosscov([1.0, 2, 3, 4], [4.0, 3, 2, 1], [4])
+@test autocov([1.0, 2, 3, 4], Int[]) == Float64[]
+@test autocor([1.0, 2, 3, 4], Int[]) == Float64[]
+@test crosscov([1.0, 2, 3, 4], [4.0, 3, 2, 1], Int[]) == Float64[]
+@test crosscor([1.0, 2, 3, 4], [4.0, 3, 2, 1], Int[]) == Float64[]
+@test pacf([1.0, 2, 3, 4], Int[]) == Float64[]
