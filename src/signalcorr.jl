@@ -12,7 +12,24 @@
 #######################################
 
 default_laglen(lx::Int) = min(lx-1, round(Int,10*log10(lx)))
-check_lags(lx::Int, lags::AbstractVector) = (maximum(lags) < lx || error("lags must be less than the sample length."))
+
+# Cross-correlation lags may be negative, but their magnitude must be
+# less than the sample length. An empty `lags` is valid and gives an
+# empty result.
+function check_lags(lx::Int, lags::AbstractVector)
+    if !isempty(lags) && !(minimum(lags) > -lx && maximum(lags) < lx)
+        error("lags must be less than the sample length in absolute value.")
+    end
+    return nothing
+end
+
+# Auto-correlation lags must additionally be non-negative.
+function check_autolags(lx::Int, lags::AbstractVector)
+    if !isempty(lags) && !(minimum(lags) >= 0 && maximum(lags) < lx)
+        error("lags must be non-negative and less than the sample length.")
+    end
+    return nothing
+end
 
 function demean_col!(z::AbstractVector{<:Real}, x::AbstractMatrix{<:Real}, j::Int, demean::Bool)
     T = eltype(z)
@@ -65,7 +82,7 @@ function autocov!(r::AbstractVector{<:Real}, x::AbstractVector{<:Real}, lags::Ab
     lx = length(x)
     m = length(lags)
     length(r) == m || throw(DimensionMismatch())
-    check_lags(lx, lags)
+    check_autolags(lx, lags)
 
     T = typeof(zero(eltype(x)) / 1)
     z::Vector{T} = demean ? x .- mean(x) : x
@@ -80,7 +97,7 @@ function autocov!(r::AbstractMatrix{<:Real}, x::AbstractMatrix{<:Real}, lags::Ab
     ns = size(x, 2)
     m = length(lags)
     size(r) == (m, ns) || throw(DimensionMismatch())
-    check_lags(lx, lags)
+    check_autolags(lx, lags)
 
     T = typeof(zero(eltype(x)) / 1)
     z = Vector{T}(undef, lx)
@@ -143,7 +160,7 @@ function autocor!(r::AbstractVector{<:Real}, x::AbstractVector{<:Real}, lags::Ab
     lx = length(x)
     m = length(lags)
     length(r) == m || throw(DimensionMismatch())
-    check_lags(lx, lags)
+    check_autolags(lx, lags)
 
     T = typeof(zero(eltype(x)) / 1)
     z::Vector{T} = demean ? x .- mean(x) : x
@@ -159,7 +176,7 @@ function autocor!(r::AbstractMatrix{<:Real}, x::AbstractMatrix{<:Real}, lags::Ab
     ns = size(x, 2)
     m = length(lags)
     size(r) == (m, ns) || throw(DimensionMismatch())
-    check_lags(lx, lags)
+    check_autolags(lx, lags)
 
     T = typeof(zero(eltype(x)) / 1)
     z = Vector{T}(undef, lx)
@@ -593,9 +610,13 @@ using the Yule-Walker equations.
 function pacf!(r::AbstractMatrix{<:Real}, X::AbstractMatrix{T}, lags::AbstractVector{<:Integer}; method::Symbol=:regression) where T<:Union{Float32, Float64}
     lx = size(X, 1)
     m = length(lags)
+    size(r) == (m, size(X,2)) || throw(DimensionMismatch())
+    if m == 0
+        method in (:regression, :yulewalker) || error("Invalid method: $method")
+        return r
+    end
     minlag, maxlag = extrema(lags)
     (0 <= minlag && 2maxlag < lx) || error("Invalid lag value.")
-    size(r) == (m, size(X,2)) || throw(DimensionMismatch())
 
     if method == :regression
         pacf_regress!(r, X, lags, maxlag)
